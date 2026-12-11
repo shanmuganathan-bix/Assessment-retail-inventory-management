@@ -1,0 +1,128 @@
+========================================================================
+MS SQL SERVER DATABASE DETAILS (OPEN IN NOTEPAD)
+Project: Simple Express API (Auth + Refresh Token + Role Authorization)
+========================================================================
+
+1. DATABASE NAME
+----------------
+AssessmentRetailDB
+
+
+2. CONNECTION SETTINGS (.env)
+-----------------------------
+Copy .env.example to .env and update with your MS SQL credentials:
+  DB_SERVER=localhost          (or YOUR_PC\SQL2025 for named instance)
+  DB_PORT=1433
+  DB_NAME=AssessmentRetailDB
+  DB_USER=sa
+  DB_PASSWORD=YourStrongPassword123!
+  DB_ENCRYPT=false
+  DB_TRUST_SERVER_CERTIFICATE=true
+
+
+3. RUN THIS SCRIPT IN SSMS / SQL SERVER TO CREATE DATABASE & TABLES
+-------------------------------------------------------------------
+
+CREATE DATABASE AssessmentRetailDB;
+GO
+
+USE AssessmentRetailDB;
+GO
+
+-- Table 1: Users (Stores login credentials and user role)
+-- Allowed roles: 'Admin', 'Warehouse Manager', 'Sales Manager'
+CREATE TABLE dbo.Users (
+    id INT IDENTITY(1,1) PRIMARY KEY,
+    name NVARCHAR(100) NOT NULL,
+    email NVARCHAR(255) NOT NULL UNIQUE,
+    passwordHash NVARCHAR(255) NOT NULL,
+    role NVARCHAR(50) NOT NULL
+        CHECK (role IN ('Admin', 'Warehouse Manager', 'Sales Manager')),
+    isActive BIT NOT NULL DEFAULT 1,
+    createdAt DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
+);
+GO
+
+-- Table 2: RefreshTokens (Stores SHA-256 hashed refresh tokens for rotation & logout)
+CREATE TABLE dbo.RefreshTokens (
+    id INT IDENTITY(1,1) PRIMARY KEY,
+    userId INT NOT NULL,
+    tokenHash NVARCHAR(128) NOT NULL UNIQUE,
+    expiresAt DATETIME2 NOT NULL,
+    revokedAt DATETIME2 NULL,
+    createdAt DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
+    CONSTRAINT FK_RefreshTokens_Users
+        FOREIGN KEY (userId) REFERENCES dbo.Users(id) ON DELETE CASCADE
+);
+GO
+
+-- Table 3: Products (Used by /api/products CRUD)
+CREATE TABLE dbo.Products (
+    id INT IDENTITY(1,1) PRIMARY KEY,
+    sku NVARCHAR(50) NOT NULL UNIQUE,
+    name NVARCHAR(150) NOT NULL,
+    category NVARCHAR(100) NOT NULL,
+    price DECIMAL(12, 2) NOT NULL CHECK (price >= 0),
+    stock INT NOT NULL DEFAULT 0 CHECK (stock >= 0),
+    createdAt DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
+    updatedAt DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
+);
+GO
+
+-- Table 4: Orders (Used by /api/orders CRUD)
+-- Allowed statuses: 'Pending', 'Processing', 'Shipped', 'Delivered', 'Cancelled'
+CREATE TABLE dbo.Orders (
+    id INT IDENTITY(1,1) PRIMARY KEY,
+    orderNumber NVARCHAR(50) NOT NULL UNIQUE,
+    customerName NVARCHAR(150) NOT NULL,
+    productId INT NOT NULL,
+    quantity INT NOT NULL CHECK (quantity > 0),
+    totalAmount DECIMAL(12, 2) NOT NULL CHECK (totalAmount >= 0),
+    status NVARCHAR(30) NOT NULL DEFAULT 'Pending'
+        CHECK (status IN ('Pending', 'Processing', 'Shipped', 'Delivered', 'Cancelled')),
+    createdBy INT NOT NULL,
+    createdAt DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
+    updatedAt DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
+    CONSTRAINT FK_Orders_Products FOREIGN KEY (productId) REFERENCES dbo.Products(id),
+    CONSTRAINT FK_Orders_Users FOREIGN KEY (createdBy) REFERENCES dbo.Users(id)
+);
+GO
+
+47492
+
+4. SAMPLE SEED DATA (OPTIONAL)
+------------------------------
+-- Sample Products:
+INSERT INTO dbo.Products (sku, name, category, price, stock)
+VALUES
+('SKU-1001', 'Wireless Barcode Scanner', 'Hardware', 79.99, 45),
+('SKU-1002', 'Thermal Label Printer', 'Hardware', 199.50, 20),
+('SKU-1003', 'Shipping Cartons (Pack of 50)', 'Packaging', 34.00, 120);
+GO
+
+-- Tip for Users:
+-- Use POST /api/auth/register to create users so passwords are automatically
+-- hashed with bcryptjs:
+--   1) Role: "Admin"
+--   2) Role: "Warehouse Manager"
+--   3) Role: "Sales Manager"
+
+
+5. TABLE & ROLE ACCESS SUMMARY
+------------------------------
+- dbo.Users         -> Used by /api/auth/register, /api/auth/login, /api/auth/me
+- dbo.RefreshTokens -> Used by /api/auth/login, /api/auth/refresh, /api/auth/logout
+- dbo.Products      -> Read: Admin, Warehouse Manager, Sales Manager
+                       Create / Update: Admin, Warehouse Manager
+                       Delete: Admin only
+- dbo.Orders        -> Read / Create / Update: Admin, Sales Manager
+                       Delete: Admin only
+
+========================================================================
+
+
+
+
+Admin	admin@assessmentretail.com	Demo@123
+Warehouse Manager	warehouse@assessmentretail.com	Demo@123
+Sales Manager	sales@assessmentretail.com	Demo@123
